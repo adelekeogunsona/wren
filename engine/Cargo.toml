@@ -1,0 +1,17 @@
+[package]
+name = "wren"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+ort = { version = "=2.0.0-rc.15", features = ["cuda", "preload-dylibs"] }
+shakmaty = "0.30.3"
+
+# Loads ONNX Runtime at startup from ORT_DYLIB_PATH, for systems older than the prebuilt library supports
+[features]
+dynamic = ["ort/load-dynamic"]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
