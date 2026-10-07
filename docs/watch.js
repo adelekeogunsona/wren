@@ -43,7 +43,7 @@ export class Watch {
   constructor(stage, matches) {
     this.stage = stage;
     this.matches = matches;
-    this.level = new Segmented('Stockfish level', LEVELS.map((level) => ({ id: level, label: String(level) })), (level) => this.load(level));
+    this.level = new Segmented('Stockfish strength limit', LEVELS.map((level) => ({ id: level, label: String(level) })), (level) => this.load(level));
     this.context = el('p', 'mt-3 text-sm leading-relaxed text-zinc-400');
     this.opening = el('p', 'mb-2 truncate text-xs text-zinc-500');
     this.moves = new MoveList((ply) => this.seek(ply));
@@ -60,7 +60,7 @@ export class Watch {
       el('div', 'flex-1'),
       button(SECONDARY, 'Another game', () => this.load(this.match.level)),
     );
-    this.panel = el('div', 'flex flex-col gap-5', field('Stockfish level', this.level.element, this.context), el('div', '', controls, el('div', 'mt-2 mb-3 min-h-5', this.result), this.opening, this.moves.element));
+    this.panel = el('div', 'flex flex-col gap-5', field('Stockfish strength limit', this.level.element, this.context), el('div', '', controls, el('div', 'mt-2 mb-3 min-h-5', this.result), this.opening, this.moves.element));
     document.addEventListener('keydown', (event) => {
       if (!this.visible || event.target instanceof HTMLInputElement)
         return;
@@ -147,7 +147,7 @@ export class Watch {
     const thinking = this.playing && !over;
     this.stage.board.setView({ ...position, orientation: engine, humanColor: engine, movable: false, animate });
     this.stage.evalBar.update(position.whiteScore, engine);
-    this.stage.top.update('Stockfish 19', String(this.match.level), thinking && turn !== engine, over ? 'Lost' : undefined);
+    this.stage.top.update('Stockfish 19', `limited to ${this.match.level}`, thinking && turn !== engine, over ? 'Lost' : undefined);
     this.stage.bottom.update('Wren', '4.4M parameters', thinking && turn === engine, over ? 'Won' : undefined);
     this.moves.update(this.game.moves, this.ply);
     this.result.textContent = over ? `${this.game.ending}. Wren wins.` : '';

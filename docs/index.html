@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Wren is a 9 MB chess model that beats Stockfish and runs on your device." />
+    <meta name="description" content="Wren is a 9 MB chess model that plays level with Stockfish set to 3190, running on your device." />
     <meta name="theme-color" content="#09090b" />
     <title>Wren</title>
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5"></script>
@@ -22,11 +22,11 @@
       <main class="grid flex-1 gap-x-12 gap-y-6 py-8 sm:py-12 lg:grid-cols-[minmax(0,25rem)_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr] lg:py-16">
         <section>
           <p class="text-base font-semibold tracking-tight text-zinc-100">Wren</p>
-          <h1 class="mt-8 sm:mt-10 text-3xl font-semibold tracking-tight text-balance sm:text-4xl">A 9 MB chess model that beats Stockfish</h1>
-          <p class="mt-4 leading-relaxed text-zinc-400">A 4.4M parameter transformer that looks a few thousand positions ahead, running entirely on your device. Watch it win real match games against Stockfish 19, or play it yourself.</p>
+          <h1 class="mt-8 sm:mt-10 text-3xl font-semibold tracking-tight text-balance sm:text-4xl">A 9 MB chess model that plays level with Stockfish set to 3190</h1>
+          <p class="mt-4 leading-relaxed text-zinc-400">A 4.4M parameter transformer that looks a few thousand positions ahead, running entirely on your device. 3190 is the strongest level Stockfish 19 can be limited to. At full strength Stockfish won all 10 games we played. Watch Wren win real games against the limited Stockfish, or play it yourself.</p>
           <dl class="mt-8 grid grid-cols-3 gap-4 border-t border-zinc-800 pt-6">
             <div class="flex flex-col">
-              <dt class="text-xs leading-snug text-zinc-500">Score against Stockfish at 3190, its strongest limited level</dt>
+              <dt class="text-xs leading-snug text-zinc-500">Score against Stockfish 19 set to 3190, over 200 games</dt>
               <dd class="order-first mb-1 text-2xl font-semibold tabular-nums">51%</dd>
             </div>
             <div class="flex flex-col">
@@ -47,7 +47,7 @@
         <div id="panel" role="tabpanel"></div>
       </main>
       <footer class="flex flex-wrap justify-between gap-2 border-t border-zinc-900 py-6 text-xs text-zinc-500">
-        <p>Replays are games from matches against Stockfish 19 at 120 s + 1 s a move.</p>
+        <p>Replays are games from matches against Stockfish 19 with its strength limit on, at 120 s + 1 s a move.</p>
         <p>
           Pieces by
           <a class="underline decoration-zinc-700 underline-offset-2 hover:text-zinc-300" href="https://commons.wikimedia.org/wiki/Category:SVG_chess_pieces" target="_blank" rel="noreferrer">Colin M.L. Burnett</a>,
