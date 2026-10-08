@@ -1,4 +1,6 @@
-// Small DOM helpers and the parts shared by the watch and play views.
+// DOM helpers, button styles, shared controls and chess display formatters.
+
+const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
 export function el(tag, className = '', ...children) {
   const element = document.createElement(tag);
@@ -18,19 +20,85 @@ export function percent(score) {
   return `${Math.round(Math.min(Math.max(score, 0), 1) * 100)}%`;
 }
 
-const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
-export const PRIMARY = `inline-flex h-10 items-center justify-center rounded-lg bg-accent px-4 text-sm font-medium text-zinc-950 transition-[background-color,transform] hover:bg-accent-bright active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`;
-export const SECONDARY = `inline-flex h-10 shrink-0 items-center whitespace-nowrap justify-center gap-2 rounded-lg border border-zinc-800 px-4 text-sm font-medium text-zinc-200 transition-[background-color,transform] hover:bg-zinc-800/70 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`;
-export const ICON = `inline-flex size-10 items-center justify-center rounded-lg text-zinc-300 transition-[background-color,transform] hover:bg-zinc-800/70 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-30 ${FOCUS}`;
+export const SECTION_TITLE = 'text-xs font-semibold uppercase tracking-wider text-muted';
 
-const SEGMENT_ON = 'bg-zinc-700 text-white shadow-sm';
-const SEGMENT_OFF = 'text-zinc-400 hover:text-zinc-100';
+export function sectionTitle(text) {
+  return el('p', SECTION_TITLE, text);
+}
 
-/** A row of mutually exclusive options, such as Stockfish levels or think times. */
+export function errorMessage(error) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Arrow keys, Home and End move through a sequence and Space toggles playback,
+ * while `isActive()` is true and focus is outside text controls.
+ */
+export function bindStepKeys(isActive, { current, last, seek, toggle }) {
+  document.addEventListener('keydown', (event) => {
+    if (!isActive() || event.altKey || event.ctrlKey || event.metaKey)
+      return;
+    const target = event.target;
+    if (target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+      return;
+    const destination = { ArrowLeft: current() - 1, ArrowRight: current() + 1, Home: 0, End: last() }[event.key];
+    if (destination !== undefined) {
+      event.preventDefault();
+      seek(destination);
+    }
+    else if (event.key === ' ' && toggle !== undefined && !(target instanceof HTMLButtonElement)) {
+      event.preventDefault();
+      toggle();
+    }
+  });
+}
+
+/** Expected score for White from an evaluation in pawns, on the Lichess scale. */
+export function pawnsToScore(pawns) {
+  return 1 / (1 + Math.exp(-0.368208 * pawns));
+}
+
+/** Pieces by square, checked king square, and material lead for White (positive) or Black (negative). */
+export function boardView(chess) {
+  const pieces = new Map();
+  let balance = 0;
+  for (const row of chess.board()) {
+    for (const piece of row) {
+      if (piece === null)
+        continue;
+      pieces.set(piece.square, piece);
+      balance += (piece.color === 'w' ? 1 : -1) * PIECE_VALUES[piece.type];
+    }
+  }
+  const turn = chess.turn();
+  const king = chess.isCheck() ? [...pieces.values()].find((piece) => piece.type === 'k' && piece.color === turn) : undefined;
+  return { pieces, checkSquare: king?.square ?? null, material: balance };
+}
+
+export function materialLabel(balance, color) {
+  const lead = color === 'w' ? balance : -balance;
+  return lead > 0 ? `+${lead}` : '';
+}
+
+export const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
+const buttonBase = `inline-flex h-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border px-4 text-sm font-medium transition-[background-color,border-color,color,opacity,transform] active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:h-11 ${FOCUS}`;
+export const PRIMARY = `${buttonBase} border-transparent bg-ink text-ground hover:opacity-90`;
+export const SECONDARY = `${buttonBase} border-line text-ink hover:bg-subtle`;
+export const GHOST = `${buttonBase} border-transparent text-muted hover:text-ink`;
+const ICON_BASE = `inline-flex size-9 shrink-0 items-center justify-center rounded-full transition-[background-color,color,opacity,transform] active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-35 pointer-coarse:size-11 ${FOCUS}`;
+export const ICON_QUIET = `${ICON_BASE} text-ink hover:bg-subtle`;
+export const ICON_PRIMARY = `${ICON_BASE} bg-ink text-ground hover:opacity-90`;
+
+const SEGMENT_ON = 'bg-subtle text-ink';
+const SEGMENT_OFF = 'text-muted hover:text-ink';
+
+/** A pill of mutually exclusive options. With `fill`, the options share the full width. `compact` makes it smaller. */
 export class Segmented {
   options = new Map();
-  constructor(label, items, onChange) {
-    this.element = el('div', 'flex gap-1 rounded-lg bg-zinc-900 p-1 ring-1 ring-zinc-800');
+  constructor(label, items, selected, onChange, { fill = false, compact = false } = {}) {
+    this.fill = fill;
+    this.size = compact ? 'h-7' : 'h-8';
+    this.element = el('div', `${fill ? 'flex w-full' : 'inline-flex'} gap-1 rounded-full border border-line bg-surface p-1`);
     this.element.role = 'radiogroup';
     this.element.ariaLabel = label;
     for (const item of items) {
@@ -42,120 +110,91 @@ export class Segmented {
       this.options.set(item.id, option);
       this.element.append(option);
     }
+    this.set(selected);
   }
   set(id) {
     this.options.forEach((option, key) => {
       const on = key === id;
       option.ariaChecked = String(on);
-      option.className = `h-8 flex-1 rounded-md px-2 text-sm font-medium tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS} ${on ? SEGMENT_ON : SEGMENT_OFF}`;
+      option.className = `${this.size} whitespace-nowrap rounded-full text-sm font-medium tabular-nums transition-[background-color,color] pointer-coarse:h-11 ${this.fill ? 'flex-1 px-1' : 'px-6'} ${FOCUS} ${on ? SEGMENT_ON : SEGMENT_OFF}`;
     });
   }
-  setDisabled(disabled) {
-    this.options.forEach((option) => (option.disabled = disabled));
-  }
-}
-
-export function field(label, control, note = null) {
-  return el('div', '', el('p', 'mb-2 text-sm font-medium text-zinc-300', label), control, ...(note === null ? [] : [note]));
-}
-
-/** Vertical bar with White's share filled in, beside the board. */
-export class EvalBar {
-  element = el('div', 'relative w-2.5 shrink-0 overflow-hidden rounded-full bg-zinc-800 sm:w-3');
-  fill = el('div', 'absolute inset-x-0 bg-zinc-100 transition-[height] duration-500 ease-out motion-reduce:transition-none');
-  constructor() {
-    this.element.role = 'img';
-    this.element.append(this.fill);
-  }
-  update(whiteScore, orientation) {
-    const label = `White's winning chances ${percent(whiteScore)}`;
-    this.element.ariaLabel = label;
-    this.element.title = label;
-    this.fill.style.height = percent(whiteScore);
-    this.fill.classList.toggle('bottom-0', orientation === 'w');
-    this.fill.classList.toggle('top-0', orientation === 'b');
-  }
-}
-
-/** Name above or below the board, with a pulsing dot while that side thinks. */
-export class PlayerBar {
-  name = el('span', 'font-medium text-zinc-100');
-  detail = el('span', 'text-zinc-500 tabular-nums');
-  dot = el('span', 'size-2 rounded-full bg-accent opacity-0 transition-opacity');
-  status = el('span', 'text-zinc-400');
-  element = el('div', 'flex h-9 items-center justify-between gap-3 text-sm');
-  constructor() {
-    this.element.append(el('div', 'flex min-w-0 items-baseline gap-2 truncate', this.name, this.detail), el('div', 'flex items-center gap-2', this.status, this.dot));
-  }
-  update(name, detail, thinking, status = thinking ? 'Thinking' : '') {
-    this.name.textContent = name;
-    this.detail.textContent = detail;
-    this.status.textContent = status;
-    this.dot.classList.toggle('opacity-0', !thinking);
-    this.dot.classList.toggle('animate-pulse', thinking);
-  }
-}
-
-/** Numbered move list. With `onSelect`, each move is a button that jumps to it. */
-export class MoveList {
-  list = el('ol', 'grid grid-cols-[2.25rem_1fr_1fr] gap-x-1 gap-y-0.5 text-sm tabular-nums');
-  element = el('div', 'relative max-h-56 min-h-24 overflow-y-auto rounded-lg bg-zinc-900/60 p-2 ring-1 ring-zinc-800', this.list);
-  constructor(onSelect = null) {
-    this.onSelect = onSelect;
-  }
-  update(sans, current = sans.length) {
-    const cells = sans.map((san, i) => {
-      const on = i === current - 1;
-      const className = `rounded px-1.5 py-0.5 text-left font-medium ${on ? 'bg-zinc-700 text-white' : 'text-zinc-300'}`;
-      return this.onSelect === null ? el('span', className, san) : button(`${className} hover:bg-zinc-800`, san, () => this.onSelect(i + 1));
-    });
-    const rows = Array.from({ length: Math.ceil(sans.length / 2) }, (_, i) => el('li', 'contents', el('span', 'py-0.5 text-zinc-600', `${i + 1}.`), cells[i * 2], cells[i * 2 + 1] ?? el('span')));
-    this.list.replaceChildren(...rows);
-    const active = cells[current - 1];
-    if (active === undefined) {
-      this.element.scrollTop = 0;
-      return;
-    }
-    const top = active.offsetTop;
-    if (top < this.element.scrollTop || top + active.offsetHeight > this.element.scrollTop + this.element.clientHeight)
-      this.element.scrollTop = top - this.element.clientHeight / 2;
-  }
-}
-
-/** Expected score for White from an evaluation in pawns, on the Lichess scale. */
-export function pawnsToScore(pawns) {
-  return 1 / (1 + Math.exp(-0.368208 * pawns));
 }
 
 const ICONS = {
-  play: '<path d="M6 4.5v15l13-7.5z"/>',
-  pause: '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
+  play: '<path d="M7 5.5v13l11-6.5z" fill="currentColor" stroke="none"/>',
+  pause: '<rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/>',
   back: '<path d="m15 18-6-6 6-6"/>',
   forward: '<path d="m9 18 6-6-6-6"/>',
   start: '<path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/>',
   end: '<path d="m6 17 5-5-5-5"/><path d="m13 17 5-5-5-5"/>',
-  undo: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+  chevronDown: '<path d="m6 9 6 6 6-6"/>',
+  chevronUp: '<path d="m18 15-6-6-6 6"/>',
 };
 
-/** A 20 px stroke icon. */
+/** An 18 px stroke icon. */
 export function icon(name) {
-  const span = el('span', 'size-5');
+  const span = el('span', 'inline-flex size-[18px] items-center justify-center');
   span.ariaHidden = 'true';
-  span.innerHTML = `<svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
+  span.innerHTML = `<svg viewBox="0 0 24 24" class="size-[18px]" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
   return span;
 }
 
-export function iconButton(name, label, onClick) {
-  const element = button(ICON, icon(name), onClick);
+export function iconButton(name, label, onClick, variant) {
+  const element = button(variant, icon(name), onClick);
   element.ariaLabel = label;
   element.title = label;
   return element;
 }
 
-/** Pieces by square and the checked king's square, for the board. */
-export function boardView(chess) {
-  const pieces = new Map(chess.board().flat().flatMap((piece) => (piece === null ? [] : [[piece.square, piece]])));
-  const turn = chess.turn();
-  const king = chess.isCheck() ? [...pieces.values()].find((piece) => piece.type === 'k' && piece.color === turn) : undefined;
-  return { pieces, checkSquare: king?.square ?? null };
+const MOVE_BASE = `h-6 w-fit -ml-2 justify-self-start rounded-xs px-2 text-left transition-colors ${FOCUS}`;
+const MOVE_ON = 'bg-subtle font-medium text-ink';
+const MOVE_OFF = 'text-ink hover:bg-subtle/60';
+
+/** Scrollable algebraic move list with one row per full move, where every move can be selected. */
+export class MoveList {
+  buttons = [];
+  rows = el('div', 'flex flex-col font-mono text-sm tabular-nums');
+  element = el('div', 'max-h-48 min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-color:var(--line)_transparent] [scrollbar-width:thin] lg:max-h-none', this.rows);
+
+  constructor(onSelect) {
+    this.onSelect = onSelect;
+  }
+
+  setMoves(moves, activePly) {
+    this.buttons = [];
+    const rows = [];
+    for (let i = 0; i < moves.length; i += 2) {
+      const row = el('div', 'grid grid-cols-[2.5rem_1fr_1fr] items-center border-b border-line/50 py-1', el('span', 'select-none text-muted', `${i / 2 + 1}.`));
+      for (const index of [i, i + 1]) {
+        if (index >= moves.length) {
+          row.append(el('span'));
+          break;
+        }
+        const ply = index + 1;
+        const moveButton = button(`${MOVE_BASE} ${MOVE_OFF}`, moves[index], () => this.onSelect(ply));
+        this.buttons[ply] = moveButton;
+        row.append(moveButton);
+      }
+      rows.push(row);
+    }
+    this.rows.replaceChildren(...rows);
+    this.setActive(activePly);
+  }
+
+  setActive(ply) {
+    if (ply === 0)
+      this.element.scrollTop = 0;
+    this.buttons.forEach((moveButton, index) => {
+      const active = index === ply;
+      moveButton.className = `${MOVE_BASE} ${active ? MOVE_ON : MOVE_OFF}`;
+      if (active) {
+        moveButton.setAttribute('aria-current', 'step');
+        moveButton.scrollIntoView({ block: 'nearest' });
+      }
+      else {
+        moveButton.removeAttribute('aria-current');
+      }
+    });
+  }
 }

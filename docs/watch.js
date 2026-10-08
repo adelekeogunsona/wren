@@ -1,20 +1,35 @@
 // Replays Wren's wins from its matches against Stockfish 19, one move at a time.
 
 import { Chess } from 'https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/chess.js';
-import { el, button, boardView, field, icon, iconButton, MoveList, pawnsToScore, Segmented, SECONDARY } from './ui.js';
+import { recordSummary } from './record.js';
+import {
+  bindStepKeys,
+  boardView,
+  button,
+  el,
+  errorMessage,
+  ICON_PRIMARY,
+  ICON_QUIET,
+  icon,
+  iconButton,
+  materialLabel,
+  MoveList,
+  pawnsToScore,
+  percent,
+  PRIMARY,
+  SECONDARY,
+  SECTION_TITLE,
+  Segmented,
+  sectionTitle,
+} from './ui.js';
 
-const LEVELS = [3190, 3000, 2800, 2200, 2000];
+const DEFAULT_LEVEL = 3000;
 const BOOK_MS = 350;
-const MOVE_MS = 1100;
+const MOVE_MS = 1050;
 
-function pick(items) {
-  return items[Math.floor(Math.random() * items.length)];
-}
-
-function describe(match) {
-  const { wins, draws, losses } = match.record;
-  const total = wins + draws + losses;
-  return `${match.setup}. One of ${wins} wins in a ${total} game match, with ${draws} draws and ${losses} losses.`;
+function sideNote(color, outcome) {
+  const side = color === 'w' ? 'White' : 'Black';
+  return outcome === '' ? side : `${side}, ${outcome}`;
 }
 
 /** Positions after each move of a game, from the starting position on. */
@@ -35,54 +50,195 @@ export class Watch {
   visible = false;
   playing = false;
   timer = null;
+  matches = [];
+  levelMatches = [];
   match = null;
+  gameIndex = 0;
   game = null;
   positions = [];
   ply = 0;
+  state = 'loading';
+  loadError = null;
 
-  constructor(stage, matches) {
+  constructor(stage, loadMatches) {
     this.stage = stage;
-    this.matches = matches;
-    this.level = new Segmented('Stockfish strength limit', LEVELS.map((level) => ({ id: level, label: String(level) })), (level) => this.load(level));
-    this.context = el('p', 'mt-3 text-sm leading-relaxed text-zinc-400');
-    this.opening = el('p', 'mb-2 truncate text-xs text-zinc-500');
-    this.moves = new MoveList((ply) => this.seek(ply));
-    this.toggle = iconButton('play', 'Play', () => (this.playing ? this.pause() : this.play()));
-    this.result = el('p', 'text-sm font-medium text-accent');
-    const controls = el(
-      'div',
-      '-ml-2 flex items-center gap-1',
-      iconButton('start', 'First move', () => this.seek(0)),
-      iconButton('back', 'Previous move', () => this.seek(this.ply - 1)),
-      this.toggle,
-      iconButton('forward', 'Next move', () => this.seek(this.ply + 1)),
-      iconButton('end', 'Last move', () => this.seek(this.positions.length - 1)),
-      el('div', 'flex-1'),
-      button(SECONDARY, 'Another game', () => this.load(this.match.level)),
-    );
-    this.panel = el('div', 'flex flex-col gap-5', field('Stockfish strength limit', this.level.element, this.context), el('div', '', controls, el('div', 'mt-2 mb-3 min-h-5', this.result), this.opening, this.moves.element));
-    document.addEventListener('keydown', (event) => {
-      if (!this.visible || event.target instanceof HTMLInputElement)
-        return;
-      if (event.key === 'ArrowLeft')
-        this.seek(this.ply - 1);
-      if (event.key === 'ArrowRight')
-        this.seek(this.ply + 1);
+    this.loadMatches = loadMatches;
+    this.panel = el('div', 'flex min-h-0 flex-1 flex-col gap-6 lg:gap-8 short:gap-5');
+    this.renderPlaceholder('Loading match games...');
+    bindStepKeys(() => this.visible && this.state === 'ready', {
+      current: () => this.ply,
+      last: () => this.positions.length - 1,
+      seek: (ply) => this.seek(ply),
+      toggle: () => this.togglePlayback(),
     });
-    this.load(LEVELS[0]);
+    void this.fetchMatches();
   }
 
-  load(level) {
-    const matches = this.matches.filter((match) => match.level === level);
-    const games = matches.flatMap((match) => match.games.map((game) => ({ match, game })));
-    const { match, game } = pick(games);
-    this.match = match;
-    this.game = game;
-    this.positions = replay(game);
-    this.ply = 0;
+  async fetchMatches() {
+    this.state = 'loading';
+    this.loadError = null;
+    this.renderPlaceholder('Loading match games...');
+    try {
+      const data = await this.loadMatches();
+      this.matches = data.matches;
+      this.state = 'ready';
+      this.buildUi();
+      this.selectLevel(DEFAULT_LEVEL);
+    }
+    catch (error) {
+      this.state = 'failed';
+      this.loadError = errorMessage(error);
+      this.renderError();
+    }
+  }
+
+  renderPlaceholder(text) {
+    this.panel.replaceChildren(el('div', 'flex flex-1 items-center justify-center py-8 text-sm text-muted', text));
+  }
+
+  renderError() {
+    this.panel.replaceChildren(
+      el(
+        'div',
+        'flex flex-1 flex-col items-center justify-center gap-3 py-8 text-center',
+        el('p', 'text-lg font-medium', 'Could not load match games'),
+        el('p', 'text-sm text-muted', this.loadError ?? 'Check your connection and try again.'),
+        button(PRIMARY, 'Try again', () => void this.fetchMatches()),
+      ),
+    );
+  }
+
+  buildUi() {
+    this.levels = [...new Set(this.matches.map((match) => match.level))].sort((a, b) => b - a);
+    this.level = new Segmented(
+      'Stockfish strength limit',
+      this.levels.map((level) => ({ id: level, label: String(level) })),
+      DEFAULT_LEVEL,
+      (level) => this.selectLevel(level),
+      { fill: true },
+    );
+    this.setupSlot = el('div');
+    this.setupNote = el('p', 'text-sm text-muted');
+    this.recordSlot = el('div');
+
+    this.opening = el('p', `${SECTION_TITLE} empty:hidden`);
+    this.gameTitle = el('p', 'min-w-0 truncate text-lg font-medium tabular-nums');
+    this.nextWinButton = button(SECONDARY, 'Next', () => this.nextGame());
+    this.nextWinButton.ariaLabel = 'Next win';
+
+    this.moveList = new MoveList((ply) => this.seek(ply));
+    this.movesToggle = button(
+      `flex h-11 w-full items-center justify-between ${SECTION_TITLE} transition-colors hover:text-ink lg:hidden`,
+      '',
+      () => this.setMovesOpen(!this.movesOpen),
+    );
+    this.movesToggle.ariaControls = 'watch-moves';
+    this.moveList.element.id = 'watch-moves';
+
+    this.scrubber = el('input', 'scrubber');
+    this.scrubber.type = 'range';
+    this.scrubber.min = '0';
+    this.scrubber.max = '0';
+    this.scrubber.value = '0';
+    this.scrubber.ariaLabel = 'Move progress';
+    this.scrubber.addEventListener('input', () => this.seek(Number(this.scrubber.value)));
+
+    this.startBtn = iconButton('start', 'First move', () => this.seek(0), ICON_QUIET);
+    this.backBtn = iconButton('back', 'Previous move', () => this.seek(this.ply - 1), ICON_QUIET);
+    this.toggle = iconButton('play', 'Play', () => this.togglePlayback(), ICON_PRIMARY);
+    this.forwardBtn = iconButton('forward', 'Next move', () => this.seek(this.ply + 1), ICON_QUIET);
+    this.endBtn = iconButton('end', 'Last move', () => this.seek(this.positions.length - 1), ICON_QUIET);
+
+    const matchSection = el(
+      'div',
+      'order-4 flex shrink-0 flex-col gap-3 lg:order-1',
+      sectionTitle('Stockfish 19 limited to'),
+      this.level.element,
+      this.setupSlot,
+      this.setupNote,
+    );
+
+    const gameSection = el(
+      'div',
+      'order-2 flex shrink-0 flex-col gap-3',
+      this.opening,
+      el('div', 'flex items-center justify-between gap-3', this.gameTitle, this.nextWinButton),
+      this.recordSlot,
+    );
+
+    const movesSection = el(
+      'div',
+      'order-3 flex min-h-0 flex-col gap-3 lg:flex-1',
+      el('p', `hidden lg:block ${SECTION_TITLE}`, 'Moves'),
+      this.movesToggle,
+      this.moveList.element,
+    );
+
+    const transportSection = el(
+      'div',
+      'order-1 flex shrink-0 flex-col gap-5 lg:order-4',
+      this.scrubber,
+      el('div', 'flex items-center justify-center gap-4', this.startBtn, this.backBtn, this.toggle, this.forwardBtn, this.endBtn),
+    );
+
+    this.panel.replaceChildren(matchSection, gameSection, movesSection, transportSection);
+    this.setMovesOpen(false);
+  }
+
+  setMovesOpen(open) {
+    this.movesOpen = open;
+    this.movesToggle.ariaExpanded = String(open);
+    this.movesToggle.replaceChildren(el('span', '', 'Moves'), icon(open ? 'chevronUp' : 'chevronDown'));
+    this.moveList.element.classList.toggle('max-lg:hidden', !open);
+  }
+
+  togglePlayback() {
+    if (this.playing)
+      this.pause();
+    else
+      this.play();
+  }
+
+  selectLevel(level) {
     this.level.set(level);
-    this.context.textContent = describe(match);
-    this.opening.textContent = game.opening;
+    this.levelMatches = this.matches.filter((match) => match.level === level);
+    if (this.levelMatches.length > 1) {
+      const setup = new Segmented(
+        'Wren setup',
+        this.levelMatches.map((match) => ({ id: match.id, label: match.label })),
+        this.levelMatches[0].id,
+        (id) => this.selectMatch(this.levelMatches.find((match) => match.id === id)),
+        { fill: true, compact: true },
+      );
+      this.setupSlot.replaceChildren(setup.element);
+    }
+    else {
+      this.setupSlot.replaceChildren();
+    }
+    this.selectMatch(this.levelMatches[0]);
+  }
+
+  selectMatch(match) {
+    this.match = match;
+    this.setupNote.textContent = match.setup;
+    this.recordSlot.replaceChildren(recordSummary(match.record));
+    const randomIndex = Math.floor(Math.random() * match.games.length);
+    this.loadGame(randomIndex);
+  }
+
+  nextGame() {
+    if (this.match === null)
+      return;
+    this.loadGame((this.gameIndex + 1) % this.match.games.length);
+  }
+
+  loadGame(index) {
+    this.gameIndex = index;
+    this.game = this.match.games[index];
+    this.positions = replay(this.game);
+    this.ply = 0;
+    this.scrubber.max = String(this.positions.length - 1);
+    this.moveList.setMoves(this.game.moves, 0);
     this.render(false);
     if (this.visible)
       this.play();
@@ -90,6 +246,8 @@ export class Watch {
 
   show() {
     this.visible = true;
+    if (this.state !== 'ready')
+      return;
     this.render(false);
     this.play();
   }
@@ -100,6 +258,8 @@ export class Watch {
   }
 
   play() {
+    if (this.state !== 'ready')
+      return;
     if (this.ply >= this.positions.length - 1)
       this.ply = 0;
     this.playing = true;
@@ -110,7 +270,8 @@ export class Watch {
   pause() {
     this.playing = false;
     clearTimeout(this.timer);
-    this.render(false);
+    if (this.state === 'ready')
+      this.render(false);
   }
 
   schedule() {
@@ -128,31 +289,62 @@ export class Watch {
   }
 
   seek(ply) {
-    if (ply < 0 || ply >= this.positions.length)
+    if (this.state !== 'ready')
       return;
-    const animate = ply === this.ply + 1;
-    this.ply = ply;
+    const clamped = Math.max(0, Math.min(ply, this.positions.length - 1));
+    if (clamped === this.ply && !this.playing)
+      return;
+    const animate = clamped === this.ply + 1;
+    this.ply = clamped;
     this.playing = false;
     clearTimeout(this.timer);
     this.render(animate);
   }
 
   render(animate) {
-    if (!this.visible)
+    if (this.state !== 'ready')
       return;
+    const lastPly = this.positions.length - 1;
     const position = this.positions[this.ply];
-    const engine = this.game.engineWhite ? 'w' : 'b';
-    const over = this.ply === this.positions.length - 1;
+    const wren = this.game.engineWhite ? 'w' : 'b';
+    const stockfish = wren === 'w' ? 'b' : 'w';
+    const over = this.ply === lastPly;
     const turn = this.ply % 2 === 0 ? 'w' : 'b';
     const thinking = this.playing && !over;
-    this.stage.board.setView({ ...position, orientation: engine, humanColor: engine, movable: false, animate });
-    this.stage.evalBar.update(position.whiteScore, engine);
-    this.stage.top.update('Stockfish 19', `limited to ${this.match.level}`, thinking && turn !== engine, over ? 'Lost' : undefined);
-    this.stage.bottom.update('Wren', '4.4M parameters', thinking && turn === engine, over ? 'Won' : undefined);
-    this.moves.update(this.game.moves, this.ply);
-    this.result.textContent = over ? `${this.game.ending}. Wren wins.` : '';
+    const state = (side) => (thinking && turn === side ? 'thinking' : 'idle');
+
+    const countText = `Win ${this.gameIndex + 1} of ${this.match.games.length}`;
+    this.opening.textContent = this.game.opening;
+    this.gameTitle.textContent = over && this.game.ending ? `${countText} · ${this.game.ending}` : countText;
+    this.scrubber.value = String(this.ply);
+    this.scrubber.style.setProperty('--fill', percent(this.ply / lastPly));
+    this.startBtn.disabled = this.ply === 0;
+    this.backBtn.disabled = this.ply === 0;
+    this.forwardBtn.disabled = over;
+    this.endBtn.disabled = over;
+    this.moveList.setActive(this.ply);
+
     this.toggle.replaceChildren(icon(this.playing ? 'pause' : 'play'));
     this.toggle.ariaLabel = this.playing ? 'Pause' : 'Play';
     this.toggle.title = this.toggle.ariaLabel;
+
+    if (!this.visible)
+      return;
+    this.stage.board.setView({ ...position, orientation: wren, humanColor: wren, movable: false, animate });
+    this.stage.evalBar.update(position.whiteScore, wren);
+    this.stage.top.update({
+      name: `Stockfish ${this.match.level}`,
+      color: stockfish,
+      state: state(stockfish),
+      material: materialLabel(position.material, stockfish),
+      note: sideNote(stockfish, over ? 'lost' : ''),
+    });
+    this.stage.bottom.update({
+      name: 'Wren',
+      color: wren,
+      state: state(wren),
+      material: materialLabel(position.material, wren),
+      note: sideNote(wren, over ? 'won' : ''),
+    });
   }
 }

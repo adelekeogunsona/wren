@@ -1,50 +1,50 @@
-// Page entry: one board shared by the two views, Watch (replays) and Play (a live game).
+// Page entry: one board shared by Play (live game) and Watch (replays).
 
-import { Board } from './board.js';
 import { Play } from './play.js';
-import { el, EvalBar, PlayerBar } from './ui.js';
+import { Stage } from './stage.js';
+import { Segmented } from './ui.js';
 import { Watch } from './watch.js';
 
-const TAB = 'relative h-10 px-1 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
-const TAB_ON = 'text-zinc-50 after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-full after:bg-accent';
-const TAB_OFF = 'text-zinc-500 hover:text-zinc-200';
+const MODES = [
+  { id: 'play', label: 'Play' },
+  { id: 'watch', label: 'Watch' },
+];
 
-async function main() {
+async function fetchGames() {
+  const response = await fetch('games.json');
+  if (!response.ok)
+    throw new Error(`HTTP ${response.status}`);
+  return response.json();
+}
+
+function main() {
   let play = null;
-  const stage = {
-    board: new Board({
-      legalMoves: (square) => play.chess.moves({ square, verbose: true }),
-      onMove: (from, to, promotion) => play.playHuman(from, to, promotion),
-    }),
-    evalBar: new EvalBar(),
-    top: new PlayerBar(),
-    bottom: new PlayerBar(),
-  };
-  document.querySelector('#board').append(stage.top.element, el('div', 'flex gap-2 sm:gap-3', stage.evalBar.element, el('div', 'min-w-0 flex-1', stage.board.element)), stage.bottom.element);
+  const stage = new Stage({
+    legalMoves: (square) => play.chess.moves({ square, verbose: true }),
+    onMove: (from, to, promotion) => play.playHuman(from, to, promotion),
+  });
+  document.querySelector('#stage').append(stage.element);
+  const content = document.querySelector('#panel');
+  stage.fitTo(document.querySelector('main'), content);
 
   play = new Play(stage);
   void play.start();
-  const games = await fetch('games.json').then((response) => response.json());
-  const views = { watch: new Watch(stage, games.matches), play };
+  const watch = new Watch(stage, fetchGames);
+  const views = { play, watch };
 
-  const tabs = document.querySelector('#tabs');
-  const panel = document.querySelector('#panel');
-  const buttons = [...tabs.querySelectorAll('[role="tab"]')];
+  const mode = new Segmented('View', MODES, 'play', (id) => select(id));
+  document.querySelector('#modes').append(mode.element);
+
   function select(name) {
-    for (const tab of buttons) {
-      const on = tab.dataset.view === name;
-      tab.ariaSelected = String(on);
-      tab.tabIndex = on ? 0 : -1;
-      tab.className = `${TAB} ${on ? TAB_ON : TAB_OFF}`;
-    }
+    mode.set(name);
     for (const [key, view] of Object.entries(views))
       if (key !== name)
         view.hide();
-    panel.replaceChildren(views[name].panel);
+    content.replaceChildren(views[name].panel);
     views[name].show();
   }
-  buttons.forEach((tab) => tab.addEventListener('click', () => select(tab.dataset.view)));
-  select('watch');
+
+  select('play');
 }
 
-void main();
+main();

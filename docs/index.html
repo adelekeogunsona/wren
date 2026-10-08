@@ -1,54 +1,148 @@
 <!doctype html>
-<html lang="en" class="bg-zinc-950">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Wren is a 9 MB chess model that plays level with Stockfish set to 3190, running on your device." />
-    <meta name="theme-color" content="#09090b" />
-    <title>Wren</title>
+    <meta name="description" content="Wren is a 9 MB chess model that runs in your browser and plays close to Stockfish set to 3190." />
+    <meta name="theme-color" content="#fafaf8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)" />
+    <title>Wren, a 9 MB chess model</title>
+    <link rel="icon" href="pieces/bN.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,100..900&family=JetBrains+Mono:wght@400..600&display=swap" />
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5"></script>
     <style type="text/tailwindcss">
-      @theme {
-        --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-        --color-accent: #f0b44c;
-        --color-accent-bright: #f6c86f;
-        --color-square-light: #dde2e8;
-        --color-square-dark: #7c8fa4;
+      @custom-variant short (@media (min-width: 1024px) and (max-height: 760px));
+      @theme inline {
+        --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+        --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+        --color-ground: var(--ground);
+        --color-surface: var(--surface);
+        --color-subtle: var(--subtle);
+        --color-line: var(--line);
+        --color-ink: var(--ink);
+        --color-muted: var(--muted);
+        --color-accent: var(--accent);
+        --color-on-accent: var(--on-accent);
+        --color-board-light: var(--board-light);
+        --color-board-dark: var(--board-dark);
+        --radius-xs: 4px;
+        --radius-sm: 6px;
+        --radius-md: 8px;
+        --radius-lg: 12px;
+        --radius-xl: 16px;
+      }
+      :root {
+        color-scheme: light dark;
+        --ground: oklch(98% 0.003 106);
+        --surface: oklch(100% 0 0);
+        --subtle: oklch(94% 0.004 106);
+        --line: oklch(91% 0.004 106);
+        --ink: oklch(18% 0.008 106);
+        --muted: oklch(48% 0.008 106);
+        --accent: oklch(52% 0.21 262);
+        --on-accent: oklch(100% 0 0);
+        --board-light: #ebedf0;
+        --board-dark: #8c9fb5;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --ground: oklch(15% 0.003 106);
+          --surface: oklch(19% 0.004 106);
+          --subtle: oklch(23.5% 0.005 106);
+          --line: oklch(27.5% 0.005 106);
+          --ink: oklch(95.5% 0.005 106);
+          --muted: oklch(70% 0.007 106);
+          --accent: oklch(70% 0.16 258);
+          --on-accent: oklch(16% 0.03 262);
+          --board-light: #d8dde4;
+          --board-dark: #74889f;
+        }
+      }
+      ::selection {
+        background: color-mix(in oklab, var(--accent) 22%, transparent);
+      }
+      .scrubber {
+        appearance: none;
+        width: 100%;
+        height: 1.5rem;
+        cursor: pointer;
+        background: transparent;
+        --fill: 0%;
+      }
+      .scrubber::-webkit-slider-runnable-track {
+        height: 4px;
+        border-radius: 2px;
+        background: linear-gradient(to right, var(--ink) var(--fill), var(--line) var(--fill));
+      }
+      .scrubber::-webkit-slider-thumb {
+        appearance: none;
+        box-sizing: border-box;
+        width: 12px;
+        height: 12px;
+        margin-top: -4px;
+        border: 2px solid var(--ink);
+        border-radius: 50%;
+        background: var(--ground);
+      }
+      .scrubber::-moz-range-track {
+        height: 4px;
+        border-radius: 2px;
+        background: var(--line);
+      }
+      .scrubber::-moz-range-progress {
+        height: 4px;
+        border-radius: 2px;
+        background: var(--ink);
+      }
+      .scrubber::-moz-range-thumb {
+        box-sizing: border-box;
+        width: 12px;
+        height: 12px;
+        border: 2px solid var(--ink);
+        border-radius: 50%;
+        background: var(--ground);
+      }
+      .scrubber:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      @media (pointer: coarse) {
+        .scrubber {
+          height: 2.75rem;
+        }
+      }
+      @keyframes sheet-in {
+        from {
+          opacity: 0;
+          transform: scale(0.96);
+        }
+        to {
+          opacity: 1;
+          transform: scale(1);
+        }
+      }
+      .animate-sheet {
+        animation: sheet-in 150ms ease-out;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .animate-sheet {
+          animation: none;
+        }
       }
     </style>
   </head>
-  <body class="min-h-svh bg-zinc-950 font-sans text-zinc-100 antialiased">
-    <div class="mx-auto flex min-h-svh max-w-6xl flex-col px-4 sm:px-6 lg:px-8">
-      <main class="grid flex-1 gap-x-12 gap-y-6 py-8 sm:py-12 lg:grid-cols-[minmax(0,25rem)_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr] lg:py-16">
-        <section>
-          <p class="text-base font-semibold tracking-tight text-zinc-100">Wren</p>
-          <h1 class="mt-8 sm:mt-10 text-3xl font-semibold tracking-tight text-balance sm:text-4xl">A 9 MB chess model that plays level with Stockfish set to 3190</h1>
-          <p class="mt-4 leading-relaxed text-zinc-400">A 4.4M parameter transformer, trained from scratch in under 3 hours on one GPU, that looks a few thousand positions ahead and runs entirely on your device. 3190 is the strongest level Stockfish 19 can be limited to. At full strength Stockfish won all 10 games we played. Watch Wren win real games against the limited Stockfish, or play it yourself.</p>
-          <dl class="mt-8 grid grid-cols-3 gap-4 border-t border-zinc-800 pt-6">
-            <div class="flex flex-col">
-              <dt class="text-xs leading-snug text-zinc-500">Score against Stockfish 19 set to 3190, over 200 games</dt>
-              <dd class="order-first mb-1 text-2xl font-semibold tabular-nums">51%</dd>
-            </div>
-            <div class="flex flex-col">
-              <dt class="text-xs leading-snug text-zinc-500">To train from scratch on one GPU</dt>
-              <dd class="order-first mb-1 text-2xl font-semibold tabular-nums">170 min</dd>
-            </div>
-            <div class="flex flex-col">
-              <dt class="text-xs leading-snug text-zinc-500">To download. Every move is computed on your device</dt>
-              <dd class="order-first mb-1 text-2xl font-semibold tabular-nums">8.8 MB</dd>
-            </div>
-          </dl>
-        </section>
-        <div id="tabs" role="tablist" aria-label="View" class="flex gap-6 border-b border-zinc-800 lg:self-end">
-          <button type="button" role="tab" data-view="watch">Watch a match</button>
-          <button type="button" role="tab" data-view="play">Play against it</button>
-        </div>
-        <div id="board" class="mx-auto w-full max-w-[36rem] lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:max-w-[min(100%,calc(100svh-9rem))] lg:self-start"></div>
-        <div id="panel" role="tabpanel"></div>
+  <body class="bg-ground font-sans text-base text-ink antialiased">
+    <div class="mx-auto flex min-h-svh w-full max-w-[1320px] flex-col px-4 py-6 sm:px-6 lg:h-svh lg:overflow-hidden lg:px-8 lg:py-8 short:py-4">
+      <header class="flex shrink-0 flex-col items-center gap-4 pb-6 lg:gap-5 lg:pb-8 short:gap-3 short:pb-4">
+        <h1 class="ps-[0.15em] text-xl font-semibold uppercase tracking-[0.15em]">Wren</h1>
+        <div id="modes"></div>
+      </header>
+      <main class="flex min-h-0 flex-1 flex-col gap-6 lg:flex-row lg:items-center lg:justify-center lg:gap-[4.5rem]">
+        <div id="stage" class="flex w-full justify-center lg:w-auto lg:shrink-0"></div>
+        <aside id="panel" class="flex min-h-0 w-full flex-col lg:h-[var(--stage-height,100%)] lg:w-[21.25rem] lg:shrink-0"></aside>
       </main>
-      <footer class="border-t border-zinc-900 py-6 text-xs text-zinc-500">
-        <p>Replays are games from matches against Stockfish 19 with its strength limit on, at 120 s + 1 s a move.</p>
-      </footer>
     </div>
     <script type="module" src="app.js"></script>
   </body>

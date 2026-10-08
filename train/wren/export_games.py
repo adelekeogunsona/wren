@@ -14,16 +14,14 @@ import chess.pgn
 ENGINE = "Wren"
 SCORE = re.compile(r"^([+-]?\d+\.\d+|[+-]?M\d+)/")
 
-# Which matches each Stockfish level replays, with the setup described for the page.
+# Which matches each Stockfish level replays, with a short name and a sentence for the page.
 MATCHES = {
-    "sf3190-rtx4090": "Desktop GPU, about 10,000 positions a second",
-    "sf3190-rtx4060": "Laptop GPU, about 10,000 positions a second",
-    "sf3190-20000-nodes": "20,000 positions a move, what a laptop GPU reaches in the browser in 3 s",
-    "sf3000-rtx4090": "Desktop GPU, about 10,000 positions a second",
-    "sf2800-2600-nodes": "2,600 positions a move, what a laptop CPU reaches in the browser in 3 s",
-    "sf2800-1600-nodes": "1,600 positions a move",
-    "sf2200-network-alone": "Network alone, one position a move",
-    "sf2000-network-alone": "Network alone, one position a move",
+    "sf3190-rtx4090": ("Desktop GPU", "Desktop GPU, about 10,000 positions a second."),
+    "sf3190-rtx4060": ("Laptop GPU", "Laptop GPU, about 10,000 positions a second."),
+    "sf3190-20000-nodes": ("Browser", "3 s a move on a laptop GPU in the browser, about 20,000 positions."),
+    "sf3000-rtx4090": ("Desktop GPU", "Desktop GPU, about 10,000 positions a second."),
+    "sf2800-2600-nodes": ("Browser", "3 s a move on a laptop CPU in the browser, about 2,600 positions."),
+    "sf2800-1600-nodes": ("1,600 positions", "1,600 positions a move."),
 }
 
 
@@ -71,9 +69,9 @@ def read_match(path: Path) -> dict:
 def main() -> None:
     root, out = Path(sys.argv[1]), sys.argv[2]
     matches = []
-    for name, setup in MATCHES.items():
+    for name, (label, setup) in MATCHES.items():
         level = int(name.split("-")[0][2:])
-        matches.append({"id": name, "level": level, "setup": setup, **read_match(root / name)})
+        matches.append({"id": name, "level": level, "label": label, "setup": setup, **read_match(root / name)})
     with open(out, "w") as f:
         json.dump({"matches": matches}, f, separators=(",", ":"))
     for m in matches:
