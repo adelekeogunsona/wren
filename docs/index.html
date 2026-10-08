@@ -23,15 +23,15 @@
         <section>
           <p class="text-base font-semibold tracking-tight text-zinc-100">Wren</p>
           <h1 class="mt-8 sm:mt-10 text-3xl font-semibold tracking-tight text-balance sm:text-4xl">A 9 MB chess model that plays level with Stockfish set to 3190</h1>
-          <p class="mt-4 leading-relaxed text-zinc-400">A 4.4M parameter transformer that looks a few thousand positions ahead, running entirely on your device. 3190 is the strongest level Stockfish 19 can be limited to. At full strength Stockfish won all 10 games we played. Watch Wren win real games against the limited Stockfish, or play it yourself.</p>
+          <p class="mt-4 leading-relaxed text-zinc-400">A 4.4M parameter transformer, trained from scratch in under 3 hours on one GPU, that looks a few thousand positions ahead and runs entirely on your device. 3190 is the strongest level Stockfish 19 can be limited to. At full strength Stockfish won all 10 games we played. Watch Wren win real games against the limited Stockfish, or play it yourself.</p>
           <dl class="mt-8 grid grid-cols-3 gap-4 border-t border-zinc-800 pt-6">
             <div class="flex flex-col">
               <dt class="text-xs leading-snug text-zinc-500">Score against Stockfish 19 set to 3190, over 200 games</dt>
               <dd class="order-first mb-1 text-2xl font-semibold tabular-nums">51%</dd>
             </div>
             <div class="flex flex-col">
-              <dt class="text-xs leading-snug text-zinc-500">DeepMind puzzles solved by the network at a glance</dt>
-              <dd class="order-first mb-1 text-2xl font-semibold tabular-nums">76%</dd>
+              <dt class="text-xs leading-snug text-zinc-500">To train from scratch on one GPU</dt>
+              <dd class="order-first mb-1 text-2xl font-semibold tabular-nums">170 min</dd>
             </div>
             <div class="flex flex-col">
               <dt class="text-xs leading-snug text-zinc-500">To download. Every move is computed on your device</dt>
@@ -46,13 +46,8 @@
         <div id="board" class="mx-auto w-full max-w-[36rem] lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:max-w-[min(100%,calc(100svh-9rem))] lg:self-start"></div>
         <div id="panel" role="tabpanel"></div>
       </main>
-      <footer class="flex flex-wrap justify-between gap-2 border-t border-zinc-900 py-6 text-xs text-zinc-500">
+      <footer class="border-t border-zinc-900 py-6 text-xs text-zinc-500">
         <p>Replays are games from matches against Stockfish 19 with its strength limit on, at 120 s + 1 s a move.</p>
-        <p>
-          Pieces by
-          <a class="underline decoration-zinc-700 underline-offset-2 hover:text-zinc-300" href="https://commons.wikimedia.org/wiki/Category:SVG_chess_pieces" target="_blank" rel="noreferrer">Colin M.L. Burnett</a>,
-          <a class="underline decoration-zinc-700 underline-offset-2 hover:text-zinc-300" href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noreferrer">CC BY-SA 3.0</a>
-        </p>
       </footer>
     </div>
     <script type="module" src="app.js"></script>
