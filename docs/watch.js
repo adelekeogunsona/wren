@@ -132,7 +132,7 @@ export class Watch {
       '',
       () => this.setMovesOpen(!this.movesOpen),
     );
-    this.movesToggle.ariaControls = 'watch-moves';
+    this.movesToggle.setAttribute('aria-controls', 'watch-moves');
     this.moveList.element.id = 'watch-moves';
 
     this.scrubber = el('input', 'scrubber');

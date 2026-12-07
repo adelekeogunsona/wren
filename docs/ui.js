@@ -182,6 +182,16 @@ export class MoveList {
     this.setActive(activePly);
   }
 
+  /** Scrolls the list itself to show `row`. `scrollIntoView` would also scroll the page, which moves the board on phones. */
+  reveal(row) {
+    const list = this.element.getBoundingClientRect();
+    const item = row.getBoundingClientRect();
+    if (item.top < list.top)
+      this.element.scrollTop += item.top - list.top;
+    else if (item.bottom > list.bottom)
+      this.element.scrollTop += item.bottom - list.bottom;
+  }
+
   setActive(ply) {
     if (ply === 0)
       this.element.scrollTop = 0;
@@ -190,7 +200,7 @@ export class MoveList {
       moveButton.className = `${MOVE_BASE} ${active ? MOVE_ON : MOVE_OFF}`;
       if (active) {
         moveButton.setAttribute('aria-current', 'step');
-        moveButton.scrollIntoView({ block: 'nearest' });
+        this.reveal(moveButton.parentElement);
       }
       else {
         moveButton.removeAttribute('aria-current');

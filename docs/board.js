@@ -16,6 +16,63 @@ function pieceUrl(color, type) {
   return `pieces/${color}${type.toUpperCase()}.svg`;
 }
 
+/** Decodes every piece image once, so a piece appearing on a square for the first time draws without a blank frame. */
+function preloadPieces() {
+  for (const color of 'wb') {
+    for (const type of 'pnbrqk') {
+      const image = new Image();
+      image.src = pieceUrl(color, type);
+      void image.decode().catch(() => undefined);
+    }
+  }
+}
+
+/**
+ * One square. Its layers are created once and toggled on each render, so a piece image stays the same
+ * element while it slides and the board never redraws a piece it already shows.
+ */
+class Cell {
+  element = el('div', 'relative');
+  lastMove = el('div', 'pointer-events-none absolute inset-0 hidden bg-accent/40');
+  selected = el('div', 'pointer-events-none absolute inset-0 hidden bg-accent/60');
+  check = el('div', 'pointer-events-none absolute inset-0 hidden bg-[radial-gradient(circle,rgb(220_53_53/0.88)_0%,rgb(220_53_53/0)_74%)]');
+  fileLabel = el('span');
+  rankLabel = el('span');
+  piece = el('img');
+  marker = el('div');
+  square = '';
+  pieceKey = null;
+
+  constructor() {
+    this.piece.alt = '';
+    this.piece.draggable = false;
+    this.element.append(this.lastMove, this.selected, this.check, this.fileLabel, this.rankLabel, this.piece, this.marker);
+  }
+
+  update({ square, dark, fileLabel, rankLabel, piece, lastMove, selected, check, target, canGrab }) {
+    this.square = square;
+    const cursor = canGrab ? 'cursor-grab' : target !== undefined ? 'cursor-pointer' : '';
+    this.element.className = `relative ${dark ? 'bg-board-dark' : 'bg-board-light'} ${cursor}`;
+    this.lastMove.classList.toggle('hidden', !lastMove);
+    this.selected.classList.toggle('hidden', !selected);
+    this.check.classList.toggle('hidden', !check);
+    const coordinate = `pointer-events-none absolute text-xs leading-none font-semibold ${dark ? 'text-board-light/90' : 'text-board-dark/90'}`;
+    this.fileLabel.className = `${coordinate} right-[6%] bottom-[4%] ${fileLabel === '' ? 'hidden' : ''}`;
+    this.fileLabel.textContent = fileLabel;
+    this.rankLabel.className = `${coordinate} top-[5%] left-[6%] ${rankLabel === '' ? 'hidden' : ''}`;
+    this.rankLabel.textContent = rankLabel;
+    if (piece !== null && piece !== this.pieceKey)
+      this.piece.src = pieceUrl(piece[0], piece[1]);
+    this.pieceKey = piece;
+    this.piece.className = `pointer-events-none absolute inset-0 z-10 size-full ${piece === null ? 'hidden' : ''}`;
+    this.marker.className = target === undefined
+      ? 'hidden'
+      : target.capture
+        ? 'pointer-events-none absolute inset-[5%] z-20 rounded-full border-[0.3rem] border-black/25'
+        : 'pointer-events-none absolute top-1/2 left-1/2 z-20 size-[28%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/25';
+  }
+}
+
 export class Board {
   element = el('div', 'relative aspect-square w-full');
   grid = el('div', 'grid size-full select-none grid-cols-8 grid-rows-8 overflow-hidden rounded-xs ring-1 ring-line');
@@ -27,14 +84,16 @@ export class Board {
   drag = null;
   promotion = null;
   skipAnimation = false;
+  sliding = null;
 
   constructor(handlers) {
     this.handlers = handlers;
     for (let i = 0; i < 64; i++) {
-      const cell = el('div', 'relative');
+      const cell = new Cell();
       this.cells.push(cell);
-      this.grid.append(cell);
+      this.grid.append(cell.element);
     }
+    preloadPieces();
     this.element.append(this.grid);
     this.grid.addEventListener('pointerdown', (event) => this.onPointerDown(event));
     this.grid.addEventListener('pointermove', (event) => this.onPointerMove(event));
@@ -50,6 +109,10 @@ export class Board {
 
   setView(view) {
     this.cancelDrag(false);
+    if (this.sliding !== null && (view.lastMove?.from !== this.sliding.from || view.lastMove?.to !== this.sliding.to)) {
+      this.sliding.animation.cancel();
+      this.sliding = null;
+    }
     this.view = view;
     this.selected = null;
     this.targets.clear();
@@ -72,7 +135,7 @@ export class Board {
   }
 
   cellOf(square) {
-    return this.cells.find((cell) => cell.dataset['square'] === square);
+    return this.cells.find((cell) => cell.square === square);
   }
 
   squareFromPoint(x, y) {
@@ -90,44 +153,19 @@ export class Board {
       return;
     this.cells.forEach((cell, index) => {
       const square = this.squareAt(index);
-      const file = FILES.indexOf(square[0]);
-      const rank = Number(square[1]) - 1;
-      const row = index >> 3;
-      const col = index & 7;
-      cell.dataset['square'] = square;
-      const dark = (file + rank) % 2 === 0;
       const piece = view.pieces.get(square);
-      const target = this.targets.get(square);
-      const canGrab = view.movable && piece?.color === view.humanColor;
-      const cursor = canGrab ? 'cursor-grab' : target !== undefined ? 'cursor-pointer' : '';
-      const coordinate = `pointer-events-none absolute text-xs leading-none font-semibold ${dark ? 'text-board-light/90' : 'text-board-dark/90'}`;
-      cell.className = `relative ${dark ? 'bg-board-dark' : 'bg-board-light'} ${cursor}`;
-      const children = [];
-      if (view.lastMove !== null && (square === view.lastMove.from || square === view.lastMove.to))
-        children.push(el('div', 'pointer-events-none absolute inset-0 bg-accent/40'));
-      if (square === this.selected)
-        children.push(el('div', 'pointer-events-none absolute inset-0 bg-accent/60'));
-      if (square === view.checkSquare)
-        children.push(el('div', 'pointer-events-none absolute inset-0 bg-[radial-gradient(circle,rgb(220_53_53/0.88)_0%,rgb(220_53_53/0)_74%)]'));
-      if (row === 7)
-        children.push(el('span', `${coordinate} right-[6%] bottom-[4%]`, square[0]));
-      if (col === 0)
-        children.push(el('span', `${coordinate} top-[5%] left-[6%]`, square[1]));
-      if (piece !== undefined) {
-        const image = el('img', 'pointer-events-none absolute inset-0 z-10 size-full');
-        image.src = pieceUrl(piece.color, piece.type);
-        image.alt = '';
-        image.draggable = false;
-        children.push(image);
-      }
-      if (target !== undefined) {
-        children.push(
-          target.capture
-            ? el('div', 'pointer-events-none absolute inset-[5%] z-20 rounded-full border-[0.3rem] border-black/25')
-            : el('div', 'pointer-events-none absolute top-1/2 left-1/2 z-20 size-[28%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/25'),
-        );
-      }
-      cell.replaceChildren(...children);
+      cell.update({
+        square,
+        dark: (FILES.indexOf(square[0]) + Number(square[1]) - 1) % 2 === 0,
+        fileLabel: index >> 3 === 7 ? square[0] : '',
+        rankLabel: (index & 7) === 0 ? square[1] : '',
+        piece: piece === undefined ? null : `${piece.color}${piece.type}`,
+        lastMove: view.lastMove !== null && (square === view.lastMove.from || square === view.lastMove.to),
+        selected: square === this.selected,
+        check: square === view.checkSquare,
+        target: this.targets.get(square),
+        canGrab: view.movable && piece?.color === view.humanColor,
+      });
     });
     this.renderPromotion();
   }
@@ -219,7 +257,7 @@ export class Board {
         return;
       drag.ghost = this.createGhost(drag.from);
       this.grid.classList.add('cursor-grabbing');
-      this.cellOf(drag.from).querySelector('img')?.classList.add('opacity-30');
+      this.cellOf(drag.from).piece.classList.add('opacity-30');
     }
     drag.ghost.style.transform = `translate(${event.clientX - drag.ghost.width / 2}px, ${event.clientY - drag.ghost.height / 2}px)`;
   }
@@ -275,15 +313,21 @@ export class Board {
   slide(from, to) {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches)
       return;
-    const image = this.cellOf(to).querySelector('img');
-    if (image === null)
+    const image = this.cellOf(to).piece;
+    if (image.classList.contains('hidden'))
       return;
-    const origin = this.cellOf(from).getBoundingClientRect();
-    const destination = this.cellOf(to).getBoundingClientRect();
+    const origin = this.cellOf(from).element.getBoundingClientRect();
+    const destination = this.cellOf(to).element.getBoundingClientRect();
+    this.sliding?.animation.cancel();
     image.style.zIndex = '25';
-    image
-      .animate([{ transform: `translate(${origin.left - destination.left}px, ${origin.top - destination.top}px)` }, { transform: 'none' }], { duration: SLIDE_MS, easing: 'ease-out' })
-      .finished.then(() => (image.style.zIndex = ''))
-      .catch(() => undefined);
+    const animation = image.animate([{ transform: `translate(${origin.left - destination.left}px, ${origin.top - destination.top}px)` }, { transform: 'none' }], { duration: SLIDE_MS, easing: 'ease-out' });
+    const sliding = { animation, from, to };
+    this.sliding = sliding;
+    const settle = () => {
+      image.style.zIndex = '';
+      if (this.sliding === sliding)
+        this.sliding = null;
+    };
+    animation.finished.then(settle, settle);
   }
 }

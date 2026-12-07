@@ -95,6 +95,7 @@ export class Play {
   searchProgress = 0;
   error = null;
   info = null;
+  searchShown = false;
   whiteScore = 0.5;
   whiteScores = new Map();
   visible = false;
@@ -159,13 +160,13 @@ export class Play {
       const move = el('span', 'font-mono text-sm font-medium text-ink');
       const share = el('span', 'text-right text-sm tabular-nums text-muted');
       const bar = el('div', 'h-full bg-muted transition-[width] duration-150');
-      const item = el('div', 'col-span-3 grid grid-cols-subgrid items-center', move, el('div', 'h-0.5 w-full overflow-hidden bg-line', bar), share);
+      const item = el('div', 'col-span-3 grid min-h-5 grid-cols-subgrid items-center', move, el('div', 'h-0.5 w-full overflow-hidden bg-line', bar), share);
       return { item, move, share, bar };
     });
     this.searchSection = el(
       'div',
       'hidden shrink-0 flex-col gap-3',
-      el('div', 'flex items-baseline justify-between gap-2', sectionTitle('Top moves'), this.speed),
+      el('div', 'flex min-h-5 items-baseline justify-between gap-2', sectionTitle('Top moves'), this.speed),
       el('div', 'grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 gap-y-2.5', ...this.candidates.map((candidate) => candidate.item)),
     );
   }
@@ -252,6 +253,7 @@ export class Play {
     this.thinking = false;
     this.error = null;
     this.info = null;
+    this.searchShown = false;
     this.whiteScore = 0.5;
     this.whiteScores.clear();
     this.render(false);
@@ -363,22 +365,25 @@ export class Play {
     this.newGameButton.className = state.recovery === undefined ? PRIMARY : SECONDARY;
   }
 
+  /** Once Wren has searched in a game, the section keeps its place, empty after a take back, so the panel holds its height. */
   renderSearch() {
     const info = this.info;
-    const showSearch = info !== null && this.loadError === null && this.error === null;
+    this.searchShown ||= info !== null;
+    const showSearch = this.searchShown && this.loadError === null && this.error === null;
     this.searchSection.classList.toggle('hidden', !showSearch);
     this.searchSection.classList.toggle('flex', showSearch);
     if (showSearch) {
-      const total = info.moves.reduce((sum, move) => sum + move.visits, 0);
+      const moves = info?.moves ?? [];
+      const total = moves.reduce((sum, move) => sum + move.visits, 0);
       this.candidates.forEach((candidate, i) => {
-        const move = info.moves[i];
+        const move = moves[i];
         const share = move === undefined ? 0 : total === 0 ? move.prior : move.visits / total;
         candidate.item.classList.toggle('invisible', move === undefined);
         candidate.move.textContent = move?.san ?? '';
         candidate.share.textContent = move === undefined ? '' : percent(share);
         candidate.bar.style.width = percent(share);
       });
-      this.speed.textContent = info.nodes > 1 ? `${rate(info.nodesPerSecond)}${deviceLabel(this.backend)}` : 'Instinct';
+      this.speed.textContent = info === null ? '' : info.nodes > 1 ? `${rate(info.nodesPerSecond)}${deviceLabel(this.backend)}` : 'Instinct';
     }
     this.renderStatus();
     this.renderBars();
